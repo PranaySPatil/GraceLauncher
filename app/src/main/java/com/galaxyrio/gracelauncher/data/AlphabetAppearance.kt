@@ -15,6 +15,8 @@ data class AlphabetAppearance(
     val topPercent: Int? = null,
     val bottomPercent: Int = 85,
     val freeMovement: Boolean = true,
+    /** Long-press the rail, then draw a letter anywhere to jump to it. */
+    val drawToJump: Boolean = true,
     /** null preserves the legacy home-screen Hide alphabet preference. */
     val showOnHome: Boolean? = null,
     val showInAppList: Boolean = true,
@@ -48,7 +50,7 @@ data class AlphabetAppearance(
         put("fontSize", value.fontSize); put("indicatorShape", value.indicatorShape.name)
         put("pebbleRoundness", value.pebbleRoundness); put("squareCornerRadius", value.squareCornerRadius)
         put("cookieSides", value.cookieSides); put("topPercent", value.topPercent ?: JSONObject.NULL)
-        put("bottomPercent", value.bottomPercent); put("freeMovement", value.freeMovement)
+        put("bottomPercent", value.bottomPercent); put("freeMovement", value.freeMovement); put("drawToJump", value.drawToJump)
         put("showOnHome", value.showOnHome ?: JSONObject.NULL); put("showInAppList", value.showInAppList)
         put("rightTouchWidth", value.rightTouchWidth)
     } }
@@ -73,6 +75,7 @@ data class AlphabetAppearance(
                     topPercent = top,
                     bottomPercent = bottom,
                     freeMovement = it.optBoolean("freeMovement", defaults.freeMovement),
+                    drawToJump = it.optBoolean("drawToJump", defaults.drawToJump),
                     showOnHome = if (it.isNull("showOnHome")) null else it.optBoolean("showOnHome", true),
                     showInAppList = it.optBoolean("showInAppList", defaults.showInAppList),
                     rightTouchWidth = it.optInt("rightTouchWidth", defaults.rightTouchWidth),

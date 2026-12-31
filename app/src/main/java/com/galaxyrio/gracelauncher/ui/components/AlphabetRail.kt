@@ -49,6 +49,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -77,6 +80,7 @@ import com.galaxyrio.gracelauncher.data.AppCategory
 import com.galaxyrio.gracelauncher.data.IconShape
 import com.galaxyrio.gracelauncher.data.icons.iconShapePath
 import com.galaxyrio.gracelauncher.ui.drawer.FolderSection
+import com.galaxyrio.gracelauncher.ui.draw.DrawLetterController
 import com.galaxyrio.gracelauncher.ui.drawer.GraceSection
 import com.galaxyrio.gracelauncher.ui.settings.categoryLabel
 import com.galaxyrio.gracelauncher.ui.theme.LocalLauncherAppearance
@@ -122,6 +126,8 @@ fun AlphabetRail(
     showRightTouchArea: Boolean = false,
     /** Keep the gesture navigation back swipe from stealing scrubs that start at the screen edge. */
     blockBackGesture: Boolean = false,
+    /** When set, holding the rail for the long-press time hands the same touch to draw-a-letter mode. */
+    drawController: DrawLetterController? = null,
 ) {
     if (letters.isEmpty()) return
     val appearance = LocalLauncherAppearance.current
@@ -142,6 +148,8 @@ fun AlphabetRail(
     val inputEnabled by rememberUpdatedState(enabled)
     val currentOnScrubFinished by rememberUpdatedState(onScrubFinished)
     val currentOnDoubleTap by rememberUpdatedState(onDoubleTap)
+    val currentDrawController by rememberUpdatedState(drawController)
+    val accessibility = LocalContext.current.getSystemService(AccessibilityManager::class.java)
     var startTouchOrigin by remember { mutableStateOf(Offset.Zero) }
     var endTouchOrigin by remember { mutableStateOf(Offset.Zero) }
     val haptics by rememberUpdatedState(LocalHapticFeedback.current)
@@ -209,11 +217,24 @@ fun AlphabetRail(
             val pointerId = down.id
             var change = down
             var previousIndex = -1
+            // Draw mode: the finger must rest within touch slop for the long-press time. Any larger move restarts the wait.
+            val draw = currentDrawController?.takeIf { accessibility?.isTouchExplorationEnabled != true }
+            var holdOrigin = down.position
+            var holdSince = down.uptimeMillis
+            var drawing = false
+            val origin = if (fromStart) startTouchOrigin else endTouchOrigin
             state.drift = currentDrift
             state.active = true
             try {
                 while (true) {
                     if (!inputEnabled) break
+                    if (drawing) {
+                        if (!change.pressed) { draw?.up(); change.consume(); break }
+                        draw?.move(origin + change.position)
+                        change.consume()
+                        change = awaitPointerEvent().changes.firstOrNull { it.id == pointerId } ?: break
+                        continue
+                    }
                     // Recognize taps in the existing scrub stream. Do not delay selection
                     // or add a competing detector that could consume a drag's first down.
                     isTap = isTap && !change.isConsumed && currentEvent.changes.size == 1 &&
@@ -229,6 +250,10 @@ fun AlphabetRail(
                         }
                         change.consume()
                         break
+                    }
+                    if ((change.position - holdOrigin).getDistance() > viewConfiguration.touchSlop) {
+                        holdOrigin = change.position
+                        holdSince = change.uptimeMillis
                     }
                     val railY = change.position.y - railTopPx
                     state.drift = alphabetDriftAt(railY, railHeightPx.toFloat(), state.drift, freeMovement)
@@ -250,7 +275,18 @@ fun AlphabetRail(
                         currentOnSelect(entries[index])
                     }
                     change.consume()
-                    change = awaitPointerEvent().changes.firstOrNull { it.id == pointerId } ?: break
+                    val holdLeft = holdSince + viewConfiguration.longPressTimeoutMillis - SystemClock.uptimeMillis()
+                    val event = if (draw == null) awaitPointerEvent()
+                        else withTimeoutOrNull(holdLeft.coerceAtLeast(1L)) { awaitPointerEvent() }
+                    if (event == null) {
+                        // Held long enough: stop selecting letters and keep the same finger for drawing.
+                        drawing = true
+                        state.active = false
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        draw?.begin(origin + change.position, viewConfiguration.touchSlop * 3f)
+                        continue
+                    }
+                    change = event.changes.firstOrNull { it.id == pointerId } ?: break
                 }
             } finally {
                 state.active = false
