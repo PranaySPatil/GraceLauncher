@@ -197,7 +197,15 @@ fun AlphabetRail(
     // Ignoring events inside a disabled pointer handler still blocks siblings below
     // this overlay. Detach it so widget resize handles can receive the initial down.
     fun touchSurface(fromStart: Boolean) = if (!enabled) Modifier else Modifier
-        .then(if (blockBackGesture) Modifier.systemGestureExclusion() else Modifier).pointerInput(
+        .then(when {
+            blockBackGesture -> Modifier.systemGestureExclusion()
+            // Holding a letter then drawing inward looks like a back swipe, and the system
+            // would cancel the touch. Exclude only the letters, so the rest of the edge keeps back.
+            drawController != null -> Modifier.systemGestureExclusion {
+                androidx.compose.ui.geometry.Rect(0f, railTopPx, it.size.width.toFloat(), railTopPx + railHeightPx)
+            }
+            else -> Modifier
+        }).pointerInput(
         entries, fromStart, onDoubleTap != null, doubleTapIntervalMs, doubleTapSlop,
     ) {
         val doubleTapTimeout = doubleTapIntervalMs?.coerceIn(150, 700)?.toLong()

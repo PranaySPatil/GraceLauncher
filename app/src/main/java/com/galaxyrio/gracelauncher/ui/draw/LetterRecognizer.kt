@@ -34,7 +34,7 @@ object LetterRecognizer {
     fun recognize(strokes: List<List<StrokePoint>>, minSize: Float = DefaultMinSize): LetterMatch {
         val usable = strokes.filter { it.size >= 2 }
         val pointCount = usable.sumOf { it.size }
-        if (usable.isEmpty() || pointCount < 5 || usable.size > 4) return LetterMatch(null, 0f)
+        if (usable.isEmpty() || pointCount < 3 || usable.size > 4) return LetterMatch(null, 0f)
         val all = usable.flatten()
         val size = max(all.maxOf { it.x } - all.minOf { it.x }, all.maxOf { it.y } - all.minOf { it.y })
         if (size < minSize) return LetterMatch(null, 0f)

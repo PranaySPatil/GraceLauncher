@@ -179,4 +179,42 @@ class LetterRecognizerTest {
         assertNull(resolveJumpLetter('A', listOf("#", "★")))
         assertNull(resolveJumpLetter('A', emptyList()))
     }
-}
+
+    /** The emulator check's exact strokes: 0-100 box mapped to x 300-900, y 600-1400, as adb injected them. */
+    private fun device(vararg xy: Float, steps: Int = 6): List<StrokePoint> {
+        val pts = poly(*xy).map { StrokePoint(300f + it.x * 6f, 600f + it.y * 8f) }
+        return if (steps <= 1) pts else listOf(pts[0]) + pts.zipWithNext().flatMap { (a, b) ->
+            (1..steps).map { StrokePoint(a.x + (b.x - a.x) * it / steps, a.y + (b.y - a.y) * it / steps) }
+        }
+    }
+
+    @Test fun emulatorStrokesForMDAndNeighbours() {
+        val drawn = mapOf(
+            "M straight" to ('M' to listOf(device(0f, 100f, 0f, 0f, 50f, 60f, 100f, 0f, 100f, 100f))),
+            "M raw 5 points" to ('M' to listOf(device(0f, 100f, 0f, 0f, 50f, 60f, 100f, 0f, 100f, 100f, steps = 1))),
+            "M rounded" to ('M' to listOf(device(0f, 100f, 2f, 10f, 10f, 0f, 22f, 12f, 50f, 60f, 78f, 12f, 90f, 0f, 98f, 10f, 100f, 100f))),
+            "D one stroke bottom-up" to ('D' to listOf(device(0f, 100f, 0f, 0f, 50f, 0f, 85f, 20f, 100f, 50f, 85f, 80f, 50f, 100f, 0f, 100f))),
+            "D one stroke top-down" to ('D' to listOf(device(0f, 0f, 0f, 100f, 0f, 0f, 50f, 0f, 85f, 20f, 100f, 50f, 85f, 80f, 50f, 100f, 0f, 100f))),
+            "D two strokes" to ('D' to listOf(device(0f, 0f, 0f, 100f), device(0f, 0f, 50f, 0f, 85f, 20f, 100f, 50f, 85f, 80f, 50f, 100f, 0f, 100f))),
+            "N" to ('N' to listOf(device(0f, 100f, 0f, 0f, 100f, 100f, 100f, 0f))),
+            "N raw 4 points" to ('N' to listOf(device(0f, 100f, 0f, 0f, 100f, 100f, 100f, 0f, steps = 1))),
+            "W" to ('W' to listOf(device(0f, 0f, 25f, 100f, 50f, 40f, 75f, 100f, 100f, 0f))),
+            "V" to ('V' to listOf(device(0f, 0f, 50f, 100f, 100f, 0f))),
+            "V raw 3 points" to ('V' to listOf(device(0f, 0f, 50f, 100f, 100f, 0f, steps = 1))),
+        )
+        val misses = drawn.mapNotNull { (label, case) ->
+            val m = LetterRecognizer.recognize(case.second)
+            println("device $label -> ${m.letter} ${m.confidence}")
+            if (m.letter != case.first || m.confidence < LetterRecognizer.ConfidentThreshold) "$label -> ${m.letter} ${m.confidence}" else null
+        }
+        assertTrue("misses: $misses", misses.isEmpty())
+    }
+
+    @Test fun jumpRuleForTheEmulatorList() {
+        val sections = listOf("C", "D", "F", "G", "M", "P", "S", "T", "Y")
+        assertEquals("M", resolveJumpLetter('M', sections))
+        assertEquals("D", resolveJumpLetter('D', sections))
+        assertEquals("P", resolveJumpLetter('N', sections))
+        assertEquals("Y", resolveJumpLetter('V', sections))
+        assertEquals("Y", resolveJumpLetter('W', sections))
+    }}
