@@ -129,7 +129,7 @@ fun DrawLetterOverlay(
             val target = resolveJumpLetter(letter, currentSections)
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             if (target != null) currentOnJump(target)
-            controller.end()
+            controller.end(jumped = target != null)
         } else controller.retry()
     }
 

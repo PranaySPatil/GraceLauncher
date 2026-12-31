@@ -107,6 +107,7 @@ import com.galaxyrio.gracelauncher.data.ScheduleEvent
 import com.galaxyrio.gracelauncher.ui.components.AlphabetRail
 import com.galaxyrio.gracelauncher.ui.draw.DrawLetterController
 import com.galaxyrio.gracelauncher.ui.draw.DrawLetterOverlay
+import com.galaxyrio.gracelauncher.ui.draw.ListPosition
 import com.galaxyrio.gracelauncher.ui.draw.applyBlur
 import com.galaxyrio.gracelauncher.ui.components.DesktopLayout
 import com.galaxyrio.gracelauncher.ui.components.HomeListMotion
@@ -1043,6 +1044,15 @@ internal fun LauncherScreen(
         }
     }
     val drawLetter = remember { DrawLetterController() }
+    drawLetter.readPosition = {
+        ListPosition(drawerState.firstVisibleItemIndex, drawerState.firstVisibleItemScrollOffset, drawerOpen, selectedLetter)
+    }
+    drawLetter.restorePosition = { saved ->
+        // requestScrollToItem replaces any pending scroll, so the scrub's jump cannot win afterwards.
+        drawerState.requestScrollToItem(saved.index, saved.offset)
+        selectedLetter = saved.selectedLetter
+        drawerOpen = saved.drawerOpen
+    }
     val popupSettings = uiState.settings.shortcutsFolders
     LaunchedEffect(popupSettings.enabled) {
         if (!popupSettings.enabled && overlay is LauncherOverlay.Shortcuts) overlay = null
@@ -1547,6 +1557,9 @@ internal fun LauncherScreen(
         }
       }
       }
+      // Turning the setting off mid-draw counts as a cancel: the list goes back.
+      val drawToJump = uiState.settings.listAppearance.alphabet.drawToJump
+      LaunchedEffect(drawToJump) { if (!drawToJump) drawLetter.end() }
       DrawLetterOverlay(drawLetter, model.letters, onJump = { letter ->
           selectLetter(letter)
           finishScrubbing()

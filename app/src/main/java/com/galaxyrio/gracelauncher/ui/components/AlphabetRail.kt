@@ -227,6 +227,7 @@ fun AlphabetRail(
             var previousIndex = -1
             // Draw mode: the finger must rest within touch slop for the long-press time. Any larger move restarts the wait.
             val draw = currentDrawController?.takeIf { accessibility?.isTouchExplorationEnabled != true }
+            draw?.armed()
             var holdOrigin = down.position
             var holdSince = down.uptimeMillis
             var drawing = false

@@ -15,8 +15,11 @@ import androidx.compose.ui.geometry.Offset
  * feeding it the same touch) and [DrawLetterOverlay] (which owns later touches and recognition).
  * Every point is in root coordinates.
  */
+/** Where the app list stood before a hold, so a draw that does not jump can put it back. */
+data class ListPosition(val index: Int, val offset: Int, val drawerOpen: Boolean, val selectedLetter: String?)
+
 @Stable
-class DrawLetterController {
+class DrawLetterController(private val clock: () -> Long = SystemClock::uptimeMillis) {
     var active by mutableStateOf(false)
         private set
     /** 0 = normal screen, 1 = fully blurred. Written by the overlay's animation, read in the draw phase. */
@@ -35,6 +38,19 @@ class DrawLetterController {
         private set
     @Volatile var lastActivity = 0L
         private set
+
+    /** Set by the screen: read the list position at touch down, and put it back. */
+    var readPosition: (() -> ListPosition)? = null
+    var restorePosition: ((ListPosition) -> Unit)? = null
+    private var saved: ListPosition? = null
+
+    /**
+     * Called by the rail at every touch down, before the rail scrubs the list to the letter under
+     * the finger. Only a hold that turns into draw mode uses it.
+     */
+    fun armed() {
+        if (!active) saved = readPosition?.invoke()
+    }
 
     /** The long-press anchor. Points inside [leadInPx] of it are dropped so the trip off the rail is not part of the letter. */
     private var anchor: Offset? = null
@@ -98,7 +114,14 @@ class DrawLetterController {
         touch()
     }
 
-    fun end() {
+    /**
+     * Leave draw mode. Unless a letter was [jumped] to, put the list back where it was at touch down,
+     * whatever ended the draw (low confidence then idle, back, the setting turned off).
+     */
+    fun end(jumped: Boolean = false) {
+        val position = saved
+        saved = null
+        if (active && !jumped && position != null) restorePosition?.invoke(position)
         active = false
         fingerDown = false
         anchor = null
@@ -108,6 +131,6 @@ class DrawLetterController {
     val hasInk: Boolean get() = strokes.isNotEmpty() || current.isNotEmpty()
 
     private fun touch() {
-        lastActivity = SystemClock.uptimeMillis()
+        lastActivity = clock()
     }
 }
