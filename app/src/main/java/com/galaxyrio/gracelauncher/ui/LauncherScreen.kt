@@ -105,6 +105,11 @@ import com.galaxyrio.gracelauncher.data.PrivateSpaceFolderId
 import com.galaxyrio.gracelauncher.data.WorkProfileFolderId
 import com.galaxyrio.gracelauncher.data.ScheduleEvent
 import com.galaxyrio.gracelauncher.ui.components.AlphabetRail
+import com.galaxyrio.gracelauncher.ui.draw.DrawLetterController
+import com.galaxyrio.gracelauncher.ui.draw.DrawLetterOverlay
+import com.galaxyrio.gracelauncher.ui.draw.HandwritingModel
+import com.galaxyrio.gracelauncher.ui.draw.ListPosition
+import com.galaxyrio.gracelauncher.ui.draw.applyBlur
 import com.galaxyrio.gracelauncher.ui.components.DesktopLayout
 import com.galaxyrio.gracelauncher.ui.components.HomeListMotion
 import com.galaxyrio.gracelauncher.ui.components.AppRowGestures
@@ -1023,6 +1028,32 @@ internal fun LauncherScreen(
         // Wait for release so changing pages cannot interrupt the alphabet pointer stream.
         if (!listVisible && homePager.currentPage != 0) pageScope.launch { homePager.animateScrollToPage(0) }
     }
+    // The rail tap, a rail drag and a drawn letter all scroll the list through this one path.
+    val selectLetter: (String?) -> Unit = { letter ->
+        stackExpansion.collapse()
+        if (letter == null) {
+            drawerOpen = !homeEnabled
+            selectedLetter = null
+            if (appsOnRight) drawerState.requestScrollToItem(0)
+        } else {
+            selectedLetter = letter
+            // Offset zero uses the list's leading content padding.
+            // LazyColumn clamps this request when the remaining apps
+            // cannot fill the viewport; do not append phantom space.
+            drawerState.requestScrollToItem(model.indexOfSection(letter, desktop.dualColumnDrawer))
+            drawerOpen = !appsOnRight
+        }
+    }
+    val drawLetter = remember { DrawLetterController() }
+    drawLetter.readPosition = {
+        ListPosition(drawerState.firstVisibleItemIndex, drawerState.firstVisibleItemScrollOffset, drawerOpen, selectedLetter)
+    }
+    drawLetter.restorePosition = { saved ->
+        // requestScrollToItem replaces any pending scroll, so the scrub's jump cannot win afterwards.
+        drawerState.requestScrollToItem(saved.index, saved.offset)
+        selectedLetter = saved.selectedLetter
+        drawerOpen = saved.drawerOpen
+    }
     val popupSettings = uiState.settings.shortcutsFolders
     LaunchedEffect(popupSettings.enabled) {
         if (!popupSettings.enabled && overlay is LauncherOverlay.Shortcuts) overlay = null
@@ -1291,6 +1322,7 @@ internal fun LauncherScreen(
             .retainedPage(visible = !fullScreen || isSettings || searchBackProgress > 0f || searchTransition != null)
             .then(if (fullScreen || drawerBackProgress > 0f || buttonTransition != null) Modifier.clearAndSetSemantics {} else Modifier)
             .graphicsLayer {
+                applyBlur(drawLetter.progress)
                 alpha = if (searching) searchTransition?.let { 1f - it.searchBackground } ?: searchBackProgress else 1f
                 translationY = if (searching && searchTransition == null) -pageLiftDistance * (1f - searchBackProgress) else 0f
             }
@@ -1492,21 +1524,8 @@ internal fun LauncherScreen(
             height = railLayout.heightDp.dp,
             topOffset = railLayout.topDp.dp,
             touchHeight = maxHeight,
-            onLetterSelected = { letter ->
-                stackExpansion.collapse()
-                if (letter == null) {
-                    drawerOpen = !homeEnabled
-                    selectedLetter = null
-                    if (appsOnRight) drawerState.requestScrollToItem(0)
-                } else {
-                    selectedLetter = letter
-                    // Offset zero uses the list's leading content padding.
-                    // LazyColumn clamps this request when the remaining apps
-                    // cannot fill the viewport; do not append phantom space.
-                    drawerState.requestScrollToItem(model.indexOfSection(letter, desktop.dualColumnDrawer))
-                    drawerOpen = !appsOnRight
-                }
-            },
+            onLetterSelected = selectLetter,
+            drawController = drawLetter.takeIf { alphabet.drawToJump && overlay == null },
             modifier = Modifier.align(Alignment.TopEnd)
                 .graphicsLayer { alpha = pagingRailAlpha }
                 .graceReveal(drawerTransition.takeIf { !showHomeAlphabet }, reveal = true),
@@ -1539,6 +1558,13 @@ internal fun LauncherScreen(
         }
       }
       }
+      // Turning the setting off mid-draw counts as a cancel: the list goes back.
+      val drawToJump = uiState.settings.listAppearance.alphabet.drawToJump
+      LaunchedEffect(drawToJump) { if (!drawToJump) drawLetter.end() else HandwritingModel.ensureDownloaded() }
+      DrawLetterOverlay(drawLetter, model.letters, onJump = { letter ->
+          selectLetter(letter)
+          finishScrubbing()
+      })
       CompositionLocalProvider(
           LocalNotificationShadeBlur provides shadeBlur,
           LocalPopupDesktopLayout provides if (popupReveal != null) desktop else DesktopLayout.Compact,

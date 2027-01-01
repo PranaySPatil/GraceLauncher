@@ -34,6 +34,7 @@ import com.galaxyrio.gracelauncher.data.PrivateSpaceDisplay
 import com.galaxyrio.gracelauncher.ui.LauncherActions
 import com.galaxyrio.gracelauncher.ui.LauncherUiState
 import com.galaxyrio.gracelauncher.ui.components.AlphabetRail
+import com.galaxyrio.gracelauncher.ui.draw.HandwritingModel
 import com.galaxyrio.gracelauncher.ui.drawer.AppListModel
 import com.galaxyrio.gracelauncher.ui.home.rememberHeadphonesConnected
 import com.galaxyrio.gracelauncher.ui.home.rememberHomeTime
@@ -113,17 +114,17 @@ internal fun AlphabetSettings(uiState: LauncherUiState, actions: LauncherActions
                         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                         item("font") {
                             SettingsActionItem(stringResource(R.string.settings_font), appFontLabel(draft.fontId),
-                                0, 10, "alphabet_font", enabled = enabled, onClick = { dialog = "font" })
+                                0, 11, "alphabet_font", enabled = enabled, onClick = { dialog = "font" })
                         }
                         item("color") {
                             SettingsActionItem(stringResource(R.string.alphabet_letter_color), fontColorSummary(draft.fontColor, onWallpaper = true),
-                                1, 10, "alphabet_color", enabled = enabled, modifier = colorModifier, trailing = {
+                                1, 11, "alphabet_color", enabled = enabled, modifier = colorModifier, trailing = {
                                     Surface(Modifier.size(24.dp), shape = MaterialTheme.shapes.small,
                                         color = resolvedFontColor(draft.fontColor, onWallpaper = true)) {}
                                 }, onClick = { dialog = "color" })
                         }
                         item("font_size") {
-                            DesignerSegment(2, 10, "alphabet_font_size_control") {
+                            DesignerSegment(2, 11, "alphabet_font_size_control") {
                                 DesignerSlider(stringResource(R.string.clock_size), draft.fontSize.toFloat(), defaults.fontSize.toFloat(),
                                     10f..28f, enabled, "alphabet_font_size", suffix = "sp",
                                     onFinished = { value -> change { it.copy(fontSize = value.roundToInt()) } }) {
@@ -132,7 +133,7 @@ internal fun AlphabetSettings(uiState: LauncherUiState, actions: LauncherActions
                             }
                         }
                         item("shape") {
-                            DesignerSegment(3, 10, "alphabet_shape") {
+                            DesignerSegment(3, 11, "alphabet_shape") {
                                 Text(stringResource(R.string.alphabet_indicator_shape))
                                 val design = IconDesign(shape = draft.indicatorShape, cookieSides = draft.cookieSides,
                                     pebbleRoundness = draft.pebbleRoundness, squareCornerRadius = draft.squareCornerRadius)
@@ -146,7 +147,7 @@ internal fun AlphabetSettings(uiState: LauncherUiState, actions: LauncherActions
                             }
                         }
                         item("top") {
-                            DesignerSegment(4, 10, "alphabet_top_control") {
+                            DesignerSegment(4, 11, "alphabet_top_control") {
                                 if (draft.topPercent == null) Text(
                                     stringResource(R.string.alphabet_automatic_spacing, AlphabetAppearance.DefaultStepDp.roundToInt()),
                                     Modifier.testTag("alphabet_top_automatic"), style = MaterialTheme.typography.labelMedium,
@@ -162,7 +163,7 @@ internal fun AlphabetSettings(uiState: LauncherUiState, actions: LauncherActions
                             }
                         }
                         item("bottom") {
-                            DesignerSegment(5, 10, "alphabet_bottom_control") {
+                            DesignerSegment(5, 11, "alphabet_bottom_control") {
                                 DesignerSlider(stringResource(R.string.alphabet_bottom), draft.bottomPercent.toFloat(),
                                     maxOf(defaults.bottomPercent, (draft.topPercent ?: 0) + 1).toFloat(),
                                     ((draft.topPercent ?: 0) + 1f)..100f, enabled, "alphabet_bottom",
@@ -173,10 +174,21 @@ internal fun AlphabetSettings(uiState: LauncherUiState, actions: LauncherActions
                         }
                         item("free") {
                             SettingsToggleItem(stringResource(R.string.alphabet_free_movement), null,
-                                draft.freeMovement, 6, 10, "alphabet_free_movement", enabled = enabled) { value -> change { it.copy(freeMovement = value) } }
+                                draft.freeMovement, 6, 11, "alphabet_free_movement", enabled = enabled) { value -> change { it.copy(freeMovement = value) } }
+                        }
+                        item("draw") {
+                            val modelState by HandwritingModel.state.collectAsState()
+                            LaunchedEffect(draft.drawToJump) { if (draft.drawToJump) HandwritingModel.ensureDownloaded() }
+                            val modelSummary = if (!draft.drawToJump) null else stringResource(R.string.handwriting_model_status, stringResource(when (modelState) {
+                                HandwritingModel.State.Ready -> R.string.handwriting_model_ready
+                                HandwritingModel.State.Failed -> R.string.handwriting_model_failed
+                                else -> R.string.handwriting_model_downloading
+                            }))
+                            SettingsToggleItem(stringResource(R.string.alphabet_draw_to_jump), modelSummary,
+                                draft.drawToJump, 7, 11, "alphabet_draw_to_jump", enabled = enabled) { value -> change { it.copy(drawToJump = value) } }
                         }
                         item("touch_width") {
-                            DesignerSegment(7, 10, "alphabet_touch_width_control") {
+                            DesignerSegment(8, 11, "alphabet_touch_width_control") {
                                 DesignerSlider(stringResource(R.string.alphabet_touch_width), draft.rightTouchWidth.toFloat(),
                                     defaults.rightTouchWidth.toFloat(), 28f..56f, enabled, "alphabet_touch_width", suffix = "dp",
                                     onFinished = { value -> change { it.copy(rightTouchWidth = value.roundToInt()) } }) {
@@ -186,12 +198,12 @@ internal fun AlphabetSettings(uiState: LauncherUiState, actions: LauncherActions
                         }
                         item("left") {
                             SettingsToggleItem(stringResource(R.string.list_left_alphabet), null,
-                                uiState.settings.listAppearance.leftAlphabet, 8, 10, "list_left_alphabet", enabled = enabled) { value ->
+                                uiState.settings.listAppearance.leftAlphabet, 9, 11, "list_left_alphabet", enabled = enabled) { value ->
                                 actions.updateSettings { current -> current.copy(listAppearance = current.listAppearance.copy(leftAlphabet = value)) }
                             }
                         }
                         item("show_in") {
-                            DesignerSegment(9, 10, "alphabet_show_in") {
+                            DesignerSegment(10, 11, "alphabet_show_in") {
                                 Text(stringResource(R.string.alphabet_show_in))
                                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                                     horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
