@@ -23,6 +23,7 @@
   <p>A free and open-source Android launcher with a simple app list, customizable icons and fonts, a clock widget you can design yourself, and no tracking.</p>
 </div>
 
+> **This is Pranay's fork** ([PranaySPatil/GraceLauncher](https://github.com/PranaySPatil/GraceLauncher)) of [Galaxy-rio/GraceLauncher](https://github.com/Galaxy-rio/GraceLauncher). All credit for the launcher goes to the upstream author. The fork adds **Draw to jump** (below). The Releases, F-Droid and Issues links in this README point to the upstream project.
 ## Features
 
 - **Find apps quickly** — keep favorites on your home screen, organize apps into folders, and browse an alphabetical app list.
@@ -39,6 +40,27 @@ Built with Kotlin, Jetpack Compose, and Material You. The list-based layout take
 
 Weather data is provided through [Breezy Weather](https://github.com/breezy-weather/breezy-weather), which must be installed and configured separately.
 
+## Draw to jump (fork only)
+
+Draw a letter to jump the app list to it, instead of tapping the A-Z rail.
+
+1. Hold a letter on the right-side rail for about 0.5 s. The phone buzzes, the screen blurs and "Draw a letter" appears.
+2. Keep the finger down. Slide in from the rail, pause or turn, then draw the letter.
+3. Lift the finger. The list jumps to that letter.
+
+A scribble that is not a letter shows "Try again", and the list goes back to where it was.
+
+- **Setting:** Settings > App list > A-Z list > Draw to jump.
+- **Reader:** [ML Kit Digital Ink](https://developers.google.com/ml-kit/vision/digital-ink-recognition) with the en-US model, downloaded once over Wi-Fi. Offline, a built-in `$P` point-cloud matcher is used instead.
+- **Permissions:** `INTERNET` and `ACCESS_NETWORK_STATE`, only for the model download. The ML Kit analytics backend is removed.
+- **Status:** the ML Kit reader (commit `7b2c1db`) is not yet verified on a device. The `$P` reader was tested on an emulator.
+
+Build and install (JDK 21):
+
+```shell
+./gradlew assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
 ## Screenshots
 
 | Home | Agenda & weather | Music controls | App list | App shortcuts |
@@ -75,7 +97,7 @@ The APK will be generated at `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Privacy
 
-Grace Launcher does not request Android's `INTERNET` permission and contains no advertising or tracking. All launcher data is stored locally on your device.
+Upstream Grace Launcher does not request Android's `INTERNET` permission. This fork requests it only for the one-time Draw to jump model download. There is no advertising or tracking. All launcher data is stored locally on your device.
 
 Calendar permission and notification access are optional. Calendar permission enables the agenda; notification access enables home screen notifications and controls for active media sessions. Weather is supplied by the separately installed Breezy Weather app.
 
