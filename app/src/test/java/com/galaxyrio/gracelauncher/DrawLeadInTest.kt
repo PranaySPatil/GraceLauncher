@@ -184,4 +184,49 @@ class DrawLeadInTest {
         val (_, c) = checkerRun('M', 600f, 200)
         assertTrue(c.strokes.single().first().x < 620f)
     }
+
+    private fun DrawLetterController.readAll() {
+        var n = 0
+        strokes.forEach { s -> s.forEach { n += s.size } }
+        current.toList().forEach { n++ }
+        for (i in 0 until current.size) n += current[i].x.toInt()
+    }
+
+    @Test fun drawnListsAreReadableBetweenEveryStepOfTheSNoPauseCut() {
+        now = 0
+        val c = DrawLetterController(clock = { now })
+        c.begin(Offset(1020f, 1545f), trimmer())
+        c.readAll()
+        for (k in 1..12) { now += 32; c.move(Offset(1020f + (500f - 1020f) * k / 12f, 1545f)); c.readAll() }
+        for (p in place('S', Offset(500f, 1545f))) { now += 32; c.move(p); c.readAll() }
+        val before = c.strokes
+        c.up()
+        c.readAll()
+        assertEquals(before, emptyList<List<Offset>>())
+        assertEquals('S', recognise(c.strokes.single()))
+    }
+
+    @Test fun aDrawnStrokeSurvivesTheNextTouchAndReset() {
+        val (_, c) = checkerRun('S', 500f, 0)
+        val drawnStroke = c.strokes.single()
+        val size = drawnStroke.size
+        c.down(Offset(300f, 300f)); c.move(Offset(340f, 340f)); c.up()
+        c.clear()
+        assertEquals(size, drawnStroke.size)
+        drawnStroke.forEach { it.x }
+    }
+
+    @Test fun theCutIsACopyThatSurvivesTheSourceBeingCleared() {
+        val raw = ArrayList<Offset>()
+        for (k in 0..12) raw.add(Offset(1020f - 40f * k, 1545f))
+        raw.addAll(place('S', Offset(540f, 1545f)))
+        val cut = trimmer().withoutLeadIn(raw)
+        assertTrue("the slide must be cut", cut.size < raw.size && cut.first().x < 600f)
+        val size = cut.size
+        raw.clear()
+        assertEquals(size, cut.size)
+        var n = 0
+        cut.forEach { n++ }
+        assertEquals(size, n)
+    }
 }

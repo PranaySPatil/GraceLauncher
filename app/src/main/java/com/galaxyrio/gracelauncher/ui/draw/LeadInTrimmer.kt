@@ -42,7 +42,9 @@ internal class LeadInTrimmer(
      * The whole path of a hold-slide-draw touch, minus its leading run: the longest start that stays within
      * [straightTolPx] of a straight line, heads inward and leaves the rail. Otherwise the path is kept whole.
      */
-    fun withoutLeadIn(path: List<Offset>): List<Offset> {
+    fun withoutLeadIn(path: List<Offset>): List<Offset> = cut(path).toList() // a copy: the caller clears its list, and the overlay draws this one
+
+    private fun cut(path: List<Offset>): List<Offset> {
         if (path.size < 3) return path
         var end = 0
         for (k in 2 until path.size) {
