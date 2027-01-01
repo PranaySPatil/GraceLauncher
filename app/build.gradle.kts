@@ -76,6 +76,9 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.material.kolor)
     implementation(libs.aboutlibraries.core)
+    // Handwriting reader for Draw to jump. Bundled code only; the en-US model is downloaded at run time.
+    // Declared here, not in libs.versions.toml, so that file stays the owner's uncommitted edit alone.
+    implementation("com.google.mlkit:digital-ink-recognition:19.0.0")
     ksp(libs.androidx.room.compiler)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))

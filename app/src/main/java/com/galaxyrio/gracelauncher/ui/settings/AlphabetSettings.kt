@@ -34,6 +34,7 @@ import com.galaxyrio.gracelauncher.data.PrivateSpaceDisplay
 import com.galaxyrio.gracelauncher.ui.LauncherActions
 import com.galaxyrio.gracelauncher.ui.LauncherUiState
 import com.galaxyrio.gracelauncher.ui.components.AlphabetRail
+import com.galaxyrio.gracelauncher.ui.draw.HandwritingModel
 import com.galaxyrio.gracelauncher.ui.drawer.AppListModel
 import com.galaxyrio.gracelauncher.ui.home.rememberHeadphonesConnected
 import com.galaxyrio.gracelauncher.ui.home.rememberHomeTime
@@ -176,7 +177,14 @@ internal fun AlphabetSettings(uiState: LauncherUiState, actions: LauncherActions
                                 draft.freeMovement, 6, 11, "alphabet_free_movement", enabled = enabled) { value -> change { it.copy(freeMovement = value) } }
                         }
                         item("draw") {
-                            SettingsToggleItem(stringResource(R.string.alphabet_draw_to_jump), null,
+                            val modelState by HandwritingModel.state.collectAsState()
+                            LaunchedEffect(draft.drawToJump) { if (draft.drawToJump) HandwritingModel.ensureDownloaded() }
+                            val modelSummary = if (!draft.drawToJump) null else stringResource(R.string.handwriting_model_status, stringResource(when (modelState) {
+                                HandwritingModel.State.Ready -> R.string.handwriting_model_ready
+                                HandwritingModel.State.Failed -> R.string.handwriting_model_failed
+                                else -> R.string.handwriting_model_downloading
+                            }))
+                            SettingsToggleItem(stringResource(R.string.alphabet_draw_to_jump), modelSummary,
                                 draft.drawToJump, 7, 11, "alphabet_draw_to_jump", enabled = enabled) { value -> change { it.copy(drawToJump = value) } }
                         }
                         item("touch_width") {

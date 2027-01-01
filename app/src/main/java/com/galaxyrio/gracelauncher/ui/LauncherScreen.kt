@@ -107,6 +107,7 @@ import com.galaxyrio.gracelauncher.data.ScheduleEvent
 import com.galaxyrio.gracelauncher.ui.components.AlphabetRail
 import com.galaxyrio.gracelauncher.ui.draw.DrawLetterController
 import com.galaxyrio.gracelauncher.ui.draw.DrawLetterOverlay
+import com.galaxyrio.gracelauncher.ui.draw.HandwritingModel
 import com.galaxyrio.gracelauncher.ui.draw.ListPosition
 import com.galaxyrio.gracelauncher.ui.draw.applyBlur
 import com.galaxyrio.gracelauncher.ui.components.DesktopLayout
@@ -1559,7 +1560,7 @@ internal fun LauncherScreen(
       }
       // Turning the setting off mid-draw counts as a cancel: the list goes back.
       val drawToJump = uiState.settings.listAppearance.alphabet.drawToJump
-      LaunchedEffect(drawToJump) { if (!drawToJump) drawLetter.end() }
+      LaunchedEffect(drawToJump) { if (!drawToJump) drawLetter.end() else HandwritingModel.ensureDownloaded() }
       DrawLetterOverlay(drawLetter, model.letters, onJump = { letter ->
           selectLetter(letter)
           finishScrubbing()

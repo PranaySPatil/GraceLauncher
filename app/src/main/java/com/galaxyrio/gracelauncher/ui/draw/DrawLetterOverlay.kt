@@ -1,6 +1,8 @@
 package com.galaxyrio.gracelauncher.ui.draw
 
+import android.content.pm.ApplicationInfo
 import android.os.Build
+import android.util.Log
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -12,6 +14,9 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,12 +50,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.galaxyrio.gracelauncher.R
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.animation.core.animate
 
 /** Time to wait after a lift for the next stroke of E, F, T, H, K, X before recognising. */
 internal const val StrokeGapMs = 350L
 /** Idle time in draw mode before it closes by itself. */
 internal const val IdleExitMs = 3000L
+/** Recognition slower than this shows a spinner. */
+internal const val SpinnerAfterMs = 800L
+/** How long a debug build keeps the recogniser readout on screen after a jump. */
+private const val DebugReadoutMs = 900L
 
 /** True unless the system animator scale is 0 (Remove animations / reduce motion). */
 @Composable
@@ -87,6 +97,7 @@ fun DrawLetterOverlay(
 ) {
     val animations = rememberAnimationsEnabled()
     val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
     val density = LocalDensity.current
     val accent = MaterialTheme.colorScheme.primary
     val currentSections by rememberUpdatedState(sections)
@@ -117,22 +128,46 @@ fun DrawLetterOverlay(
         }
     }
 
-    // After each lift, wait for another stroke. A new touch before the wait ends cancels the match.
-    LaunchedEffect(controller.liftCount) {
-        if (controller.liftCount == 0 || !controller.active) return@LaunchedEffect
+    val debug = remember { context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 }
+    val recognizer = remember { DrawRecognizer(MlKitInkReader, { HandwritingModel.ready }) }
+    var busy by remember { mutableStateOf(false) }
+
+    var readout by remember { mutableStateOf("") }
+    LaunchedEffect(controller.fingerDown) { if (controller.fingerDown) readout = "" }
+
+    // After each lift, wait for another stroke. A new touch (fingerDown changes) or leaving draw mode cancels
+    // the wait and any recognition still running.
+    LaunchedEffect(controller.liftCount, controller.fingerDown, controller.active) {
+        busy = false
+        if (controller.liftCount == 0 || !controller.active || controller.fingerDown) return@LaunchedEffect
         delay(StrokeGapMs)
-        if (!controller.active || controller.fingerDown) return@LaunchedEffect
-        val drawn = controller.strokes.map { stroke -> stroke.map { StrokePoint(it.x, it.y) } }
-        val match = LetterRecognizer.recognize(drawn, minSizePx)
-        val letter = match.letter
-        if (letter != null && match.confidence >= LetterRecognizer.ConfidentThreshold) {
+        val drawn = controller.inkStrokes()
+        if (drawn.isEmpty()) return@LaunchedEffect
+        // Past ~800 ms show a spinner, and keep draw mode open while it works.
+        val spinner = launch {
+            delay(SpinnerAfterMs)
+            busy = true
+            while (true) { controller.keepAlive(); delay(500) }
+        }
+        val started = SystemClock.elapsedRealtime()
+        val result = try {
+            recognizer.recognize(drawn, minSizePx)
+        } finally {
+            spinner.cancel()
+            busy = false
+        }
+        Log.d("DrawToJump", "${result.readout} [${SystemClock.elapsedRealtime() - started} ms total]")
+        if (debug) readout = result.readout
+        val letter = result.letter
+        if (letter != null) {
             val target = resolveJumpLetter(letter, currentSections)
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             if (target != null) currentOnJump(target)
+            // In a debug build keep the readout on screen for a moment.
+            if (debug) { controller.keepAlive(); delay(DebugReadoutMs) }
             controller.end(jumped = target != null)
         } else controller.retry()
     }
-
     var nudging by remember { mutableStateOf(false) }
     LaunchedEffect(controller.retryCount) {
         if (controller.retryCount == 0) return@LaunchedEffect
@@ -185,5 +220,9 @@ fun DrawLetterOverlay(
             color = Color.White,
             style = MaterialTheme.typography.headlineMedium,
         )
+        if (busy) CircularProgressIndicator(Modifier.align(Alignment.Center).padding(top = 96.dp).size(28.dp), color = Color.White, strokeWidth = 3.dp)
+        if (debug && readout.isNotEmpty()) {
+            Text(readout, Modifier.align(Alignment.Center).padding(top = 56.dp), color = Color.White, style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }

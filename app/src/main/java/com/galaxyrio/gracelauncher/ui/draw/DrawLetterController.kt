@@ -30,6 +30,10 @@ class DrawLetterController(private val clock: () -> Long = SystemClock::uptimeMi
     var strokes by mutableStateOf<List<List<Offset>>>(emptyList())
         private set
     val current = mutableStateListOf<Offset>()
+    /** Clock time of each point of [current], and of each finished stroke in [strokeTimes]. Kept for the ink recogniser. */
+    private val currentTimes = ArrayList<Long>()
+    private var strokeTimes: List<List<Long>> = emptyList()
+    private val rawTimes = ArrayList<Long>()
     /** Counts lifts, so the overlay can time the multistroke wait. */
     var liftCount by mutableIntStateOf(0)
         private set
@@ -71,6 +75,7 @@ class DrawLetterController(private val clock: () -> Long = SystemClock::uptimeMi
         this.trimmer = trimmer
         cutter = trimmer
         raw.clear(); raw.add(at)
+        rawTimes.clear(); rawTimes.add(clock())
         lastRaw = at
         trimmer.feed(at, clock())
         touch()
@@ -81,18 +86,18 @@ class DrawLetterController(private val clock: () -> Long = SystemClock::uptimeMi
         trimmer = null
         cutter = null
         fingerDown = true
-        current.clear()
-        current.add(at)
+        current.clear(); currentTimes.clear()
+        addCurrent(at)
         touch()
     }
 
     fun move(to: Offset) {
         if (!active || !fingerDown) return
         lastRaw = to
-        raw.add(to)
+        raw.add(to); rawTimes.add(clock())
         if (trimmer != null) { touch(); startIfReady(to); return }
         if (current.isEmpty() || (to - current.last()).getDistance() >= 1.5f) {
-            current.add(to)
+            addCurrent(to)
             touch()
         }
     }
@@ -107,12 +112,12 @@ class DrawLetterController(private val clock: () -> Long = SystemClock::uptimeMi
         val start = t.feed(at, clock())
         if (start != null) {
             trimmer = null; cutter = null
-            current.add(start)
-            if (start != at) current.add(at)
+            addCurrent(start)
+            if (start != at) addCurrent(at)
         } else if (t.farEnough(at)) {
             // Live ink only. The cut on lift decides what really counts.
             trimmer = null
-            current.add(at)
+            addCurrent(at)
         }
     }
 
@@ -124,18 +129,34 @@ class DrawLetterController(private val clock: () -> Long = SystemClock::uptimeMi
         cutter = null
         val stroke = if (cut != null) cut.withoutLeadIn(raw) else current.toList()
         if (stroke.size >= 2) {
+            strokeTimes = strokeTimes + listOf(if (cut != null) rawTimes.takeLast(stroke.size) else currentTimes.toList())
             strokes = strokes + listOf(stroke)
             liftCount++
         }
-        current.clear()
-        raw.clear()
+        current.clear(); currentTimes.clear()
+        raw.clear(); rawTimes.clear()
         touch()
     }
     /** Forget the drawing but stay in draw mode. */
     fun clear() {
         strokes = emptyList()
-        current.clear()
+        strokeTimes = emptyList()
+        current.clear(); currentTimes.clear()
     }
+
+    private fun addCurrent(p: Offset) {
+        current.add(p)
+        currentTimes.add(clock())
+    }
+
+    /** The finished strokes with the time of every point: what the ink recogniser reads. */
+    fun inkStrokes(): List<List<InkPoint>> = strokes.mapIndexed { i, s ->
+        val t = strokeTimes.getOrNull(i)
+        s.mapIndexed { j, p -> InkPoint(p.x, p.y, t?.getOrNull(j) ?: 0L) }
+    }
+
+    /** Something is still working on the result: do not let the idle timer close draw mode. */
+    fun keepAlive() = touch()
 
     fun retry() {
         clear()
