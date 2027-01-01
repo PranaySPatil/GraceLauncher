@@ -2,6 +2,7 @@ package com.galaxyrio.gracelauncher
 
 import androidx.compose.ui.geometry.Offset
 import com.galaxyrio.gracelauncher.ui.draw.DrawLetterController
+import com.galaxyrio.gracelauncher.ui.draw.LeadInTrimmer
 import com.galaxyrio.gracelauncher.ui.draw.ListPosition
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,7 +24,7 @@ class DrawLetterRestoreTest {
     private fun DrawLetterController.holdOnRail() {
         armed()
         list = ListPosition(9, 0, drawerOpen = true, selectedLetter = "G")
-        begin(Offset(1020f, 1700f), leadInPx = 60f)
+        begin(Offset(1020f, 1700f), LeadInTrimmer(true, 1080f, 198f, 16f, 38f))
     }
 
     @Test fun lowConfidenceThenIdleRestores() {

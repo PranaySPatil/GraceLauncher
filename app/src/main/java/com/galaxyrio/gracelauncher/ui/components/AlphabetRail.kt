@@ -54,6 +54,7 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -81,6 +82,8 @@ import com.galaxyrio.gracelauncher.data.IconShape
 import com.galaxyrio.gracelauncher.data.icons.iconShapePath
 import com.galaxyrio.gracelauncher.ui.drawer.FolderSection
 import com.galaxyrio.gracelauncher.ui.draw.DrawLetterController
+import com.galaxyrio.gracelauncher.ui.draw.LeadInTrimmer
+import com.galaxyrio.gracelauncher.ui.draw.holdBroken
 import com.galaxyrio.gracelauncher.ui.drawer.GraceSection
 import com.galaxyrio.gracelauncher.ui.settings.categoryLabel
 import com.galaxyrio.gracelauncher.ui.theme.LocalLauncherAppearance
@@ -155,6 +158,7 @@ fun AlphabetRail(
     val haptics by rememberUpdatedState(LocalHapticFeedback.current)
     val density = LocalDensity.current
     val doubleTapSlop = with(density) { 100.dp.toPx() }
+    val screenWidthPx = with(density) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
     // The desktop's edge touch strips span the viewport, independently of the
     // alphabet's configured position/spacing. Pickers keep the compact defaults.
     val railHeightPx by rememberUpdatedState(with(density) { height.roundToPx().coerceAtLeast(1) })
@@ -225,7 +229,7 @@ fun AlphabetRail(
             val pointerId = down.id
             var change = down
             var previousIndex = -1
-            // Draw mode: the finger must rest within touch slop for the long-press time. Any larger move restarts the wait.
+            // Draw mode: the finger must stay within a few touch slops of where it rested for the long-press time. Jitter is fine; a clear slide restarts the wait.
             val draw = currentDrawController?.takeIf { accessibility?.isTouchExplorationEnabled != true }
             draw?.armed()
             var holdOrigin = down.position
@@ -241,7 +245,10 @@ fun AlphabetRail(
                         if (!change.pressed) { draw?.up(); change.consume(); break }
                         draw?.move(origin + change.position)
                         change.consume()
-                        change = awaitPointerEvent().changes.firstOrNull { it.id == pointerId } ?: break
+                        // Wake up while the finger is still, so a brief pause can start the letter.
+                        var next = withTimeoutOrNull(40L) { awaitPointerEvent() }
+                        while (next == null) { draw?.tick(); next = withTimeoutOrNull(40L) { awaitPointerEvent() } }
+                        change = next.changes.firstOrNull { it.id == pointerId } ?: break
                         continue
                     }
                     // Recognize taps in the existing scrub stream. Do not delay selection
@@ -260,7 +267,7 @@ fun AlphabetRail(
                         change.consume()
                         break
                     }
-                    if ((change.position - holdOrigin).getDistance() > viewConfiguration.touchSlop) {
+                    if (holdBroken(holdOrigin, change.position, viewConfiguration.touchSlop)) {
                         holdOrigin = change.position
                         holdSince = change.uptimeMillis
                     }
@@ -292,7 +299,10 @@ fun AlphabetRail(
                         drawing = true
                         state.active = false
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        draw?.begin(origin + change.position, viewConfiguration.touchSlop * 3f)
+                        draw?.begin(origin + change.position, LeadInTrimmer(
+                            fromRight = if (fromStart) !rightAligned else rightAligned,
+                            screenWidth = screenWidthPx, railPx = with(density) { 72.dp.toPx() },
+                            stillPx = with(density) { 6.dp.toPx() }, turnStepPx = with(density) { 14.dp.toPx() }))
                         continue
                     }
                     change = event.changes.firstOrNull { it.id == pointerId } ?: break

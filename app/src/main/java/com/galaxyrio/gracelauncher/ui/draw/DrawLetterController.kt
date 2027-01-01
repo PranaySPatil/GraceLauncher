@@ -52,22 +52,27 @@ class DrawLetterController(private val clock: () -> Long = SystemClock::uptimeMi
         if (!active) saved = readPosition?.invoke()
     }
 
-    /** The long-press anchor. Points inside [leadInPx] of it are dropped so the trip off the rail is not part of the letter. */
-    private var anchor: Offset? = null
-    private var leadInPx = 0f
+    /** Set while the lead-in from the rail is being ignored. Null once the letter has started. */
+    private var trimmer: LeadInTrimmer? = null
+    private var lastRaw = Offset.Zero
 
-    fun begin(at: Offset, leadInPx: Float) {
+    /**
+     * The hold fired. Points are ignored (they do not show and do not count) until [trimmer] says the
+     * letter has started, so the slide from the rail toward the centre is not part of the letter.
+     */
+    internal fun begin(at: Offset, trimmer: LeadInTrimmer) {
         clear()
         active = true
         fingerDown = true
-        anchor = at
-        this.leadInPx = leadInPx
+        this.trimmer = trimmer
+        lastRaw = at
+        trimmer.feed(at, clock())
         touch()
     }
 
     fun down(at: Offset) {
         if (!active) return
-        anchor = null
+        trimmer = null
         fingerDown = true
         current.clear()
         current.add(at)
@@ -76,24 +81,29 @@ class DrawLetterController(private val clock: () -> Long = SystemClock::uptimeMi
 
     fun move(to: Offset) {
         if (!active || !fingerDown) return
-        val origin = anchor
-        if (origin != null) {
-            if ((to - origin).getDistance() < leadInPx) return
-            anchor = null
-            current.add(to)
-            touch()
-            return
-        }
+        lastRaw = to
+        if (trimmer != null) { touch(); startIfReady(to); return }
         if (current.isEmpty() || (to - current.last()).getDistance() >= 1.5f) {
             current.add(to)
             touch()
         }
     }
 
+    /** Time passing with a still finger: a pause can start the letter without a new move event. */
+    fun tick() {
+        if (active && fingerDown && trimmer != null) startIfReady(lastRaw)
+    }
+
+    private fun startIfReady(raw: Offset) {
+        val start = trimmer?.feed(raw, clock()) ?: return
+        trimmer = null
+        current.add(start)
+        if (start != raw) current.add(raw)
+    }
     fun up() {
         if (!active || !fingerDown) return
         fingerDown = false
-        anchor = null
+        trimmer = null
         if (current.size >= 2) {
             strokes = strokes + listOf(current.toList())
             liftCount++
@@ -124,7 +134,7 @@ class DrawLetterController(private val clock: () -> Long = SystemClock::uptimeMi
         if (active && !jumped && position != null) restorePosition?.invoke(position)
         active = false
         fingerDown = false
-        anchor = null
+        trimmer = null
         clear()
     }
 
