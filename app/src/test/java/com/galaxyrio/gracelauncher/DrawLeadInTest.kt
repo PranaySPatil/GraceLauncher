@@ -3,6 +3,7 @@ package com.galaxyrio.gracelauncher
 import androidx.compose.ui.geometry.Offset
 import com.galaxyrio.gracelauncher.ui.draw.DrawLetterController
 import com.galaxyrio.gracelauncher.ui.draw.LeadInTrimmer
+import com.galaxyrio.gracelauncher.ui.draw.ListPosition
 import com.galaxyrio.gracelauncher.ui.draw.LetterRecognizer
 import com.galaxyrio.gracelauncher.ui.draw.StrokePoint
 import com.galaxyrio.gracelauncher.ui.draw.holdBroken
@@ -112,15 +113,6 @@ class DrawLeadInTest {
         }
     }
 
-    @Test fun slidingFarEnoughStartsWithoutPauseOrTurn() {
-        val t = trimmer()
-        assertEquals(null, t.feed(Offset(1070f, 900f), 0))
-        var started: Offset? = null
-        var x = 1070f
-        while (started == null && x > 100f) { x -= 20f; started = t.feed(Offset(x, 900f), 0) }
-        assertTrue(started != null && width - started.x >= width * .25f)
-    }
-
     @Test fun nothingStartsWhileStillOnTheRail() {
         val t = trimmer()
         t.feed(Offset(1060f, 900f), 0)
@@ -145,5 +137,51 @@ class DrawLeadInTest {
         assertTrue(holdBroken(origin, origin + Offset(0f, 70f), slop))
         assertTrue(holdBroken(origin, origin + Offset(-80f, 0f), slop))
         assertEquals(true, hypot(35f, 20f) > slop)
+    }
+
+    /** The checker's path: DOWN at x 1020, slide to [endX] in 12 moves ~32 ms apart, optional pause (no events), then one stroke. */
+    private fun checkerRun(letter: Char, endX: Float, pauseMs: Long, y: Float = 1545f): Pair<List<Offset>, DrawLetterController> {
+        now = 0
+        val c = DrawLetterController(clock = { now })
+        val down = Offset(1020f, y)
+        c.begin(down, trimmer())
+        for (k in 1..12) { now += 32; c.move(Offset(1020f + (endX - 1020f) * k / 12f, y)) }
+        var waited = 0L
+        while (waited < pauseMs) { now += 40; waited += 40; c.tick() }
+        for (p in place(letter, Offset(endX, y))) { now += 32; c.move(p) }
+        c.up()
+        return (c.strokes.singleOrNull() ?: emptyList()) to c
+    }
+
+    @Test fun checkerPathsAllLand() {
+        for (endX in listOf(600f, 500f)) for (pause in listOf(0L, 200L)) for (letter in "SCMDL") {
+            val (stroke, _) = checkerRun(letter, endX, pause)
+            assertEquals("$letter slide to $endX pause $pause", letter, recognise(stroke))
+        }
+    }
+
+    @Test fun slideThenScribbleRestores() {
+        val before = ListPosition(index = 3, offset = 12, drawerOpen = true, selectedLetter = null)
+        var list = before
+        now = 0
+        val c = DrawLetterController(clock = { now })
+        c.readPosition = { list }
+        c.restorePosition = { list = it }
+        c.armed()
+        list = ListPosition(40, 0, drawerOpen = true, selectedLetter = "S")
+        c.begin(Offset(1020f, 1545f), trimmer())
+        for (k in 1..12) { now += 32; c.move(Offset(1020f - 35f * k, 1545f)) }
+        for (k in 0 until 20) { now += 32; c.move(Offset(600f + (k % 2) * 6f, 1545f + (k % 3) * 5f)) }
+        c.up()
+        val match = LetterRecognizer.recognize(c.strokes.map { s -> s.map { StrokePoint(it.x, it.y) } }, 110f)
+        assertTrue(match.letter == null || match.confidence < LetterRecognizer.ConfidentThreshold)
+        c.retry()
+        c.end()
+        assertEquals(before, list)
+    }
+
+    @Test fun leadInStaysOutOfTheLiveInkWhenAPauseComes() {
+        val (_, c) = checkerRun('M', 600f, 200)
+        assertTrue(c.strokes.single().first().x < 620f)
     }
 }
